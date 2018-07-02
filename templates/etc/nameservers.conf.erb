@@ -1,0 +1,77 @@
+### Managed by puppet
+<%- 
+  master_zone_sets = {} 
+  slave_zone_sets = {} 
+-%>
+%servers = (
+<%- @remotes.each_pair do |remote, data| -%>
+  <%- port = if data.include?('port') then "@#{data['port']} " else ' ' end -%>
+  "<%= remote %>" => [qw(
+    <% if data.include?('address4') -%><%= data['address4'] %><%= port %><%- end %>
+    <% if data.include?('address6') -%><%= data['address6'] %><%= port %><%- end %>
+  )]
+<% end -%>
+)
+
+%masters = (
+  default_masters => {
+    servers => [qw(
+<% @default_masters.each do |master| -%>
+      <%= master %>
+<% end -%>
+    )],
+  },
+<%-
+@zones.each_pair do |zone, config|
+  if config.include?('masters')
+    zone_set_name_key = config['masters'].sort!.join.downcase
+    next if master_zone_sets.include?(zone_set_name_key)
+    zone_set_name = "master_zoneset_#{master_zone_sets.size + 1}"
+    master_zone_sets[zone_set_name_key] = zone_set_name
+%>
+  <%= zone_set_name %> => {
+    servers => [qw(
+    <%- config['masters'].each do |master| -%>
+      <%= master %>
+    <%- end -%>
+    )],
+  },
+  <% end -%>
+<% end -%>
+)
+%slaves = (
+  default_slaves => {
+    servers => [qw(
+<% @default_provide_xfrs.each do |slave| -%>
+      <%= slave %>
+<% end -%>
+    )],
+  },
+<%-
+@zones.each_pair do |zone, config|
+  if config.include?('provide_xfrs')
+    zone_set_name_key = config['provide_xfrs'].sort!.join.downcase
+    next if slave_zone_sets.include?(zone_set_name_key)
+    zone_set_name = "slave_zoneset_#{slave_zone_sets.size + 1}"
+    slave_zone_sets[zone_set_name_key] = zone_set_name
+%>
+  <%= zone_set_name %> => {
+    servers => [qw(
+    <%- config['provide_xfrs'].each do |slave| -%>
+      <%= slave %>
+    <%- end -%>
+    )],
+  },
+  <% end -%>
+<%- end -%>
+)
+
+%zones = (
+<% @zones.each_pair do |zone, config| -%>
+  "<%= zone %>" => {
+    masters => <% if config.include?('masters') then %><%= master_zone_sets[config['masters'].sort!.join.downcase] %><% else %>default_masters<% end %>,
+    slaves => <% if config.include?('provide_xfrs') then %><%= slave_zone_sets[config['provide_xfrs'].sort!.join.downcase] %><% else %>default_slaves<% end %>,
+    sign => <% if config.fetch('signed', true) then %>1<% else %>0<% end %>,
+  },
+<%- end -%>
+)

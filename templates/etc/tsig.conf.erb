@@ -1,0 +1,11 @@
+### MANAGED BY PUPPET
+# TSIG keys we use to transfer zones
+%tsigs = (
+<%- @tsigs.each_pair do |name, data| -%>
+  <%- key_name = if data['keyname'] then data['keyname'] else name end -%>
+  "<%= key_name %>" => {
+    algo => "<%= data.fetch('algo', 'hmac-sha256') %>",
+    secret => "<%= data['data'] %>",
+  },
+<% end -%>
+)
