@@ -48,7 +48,7 @@ class zone_monitor (
     mode   => '0555',
     source => 'puppet:///modules/zone_monitor/bin/rdns_report',
   }
-  file {"${bin_dir}/rdns_report":
+  file {"${bin_dir}/rrsig_check":
     ensure  => $rrsig_report_ensure,
     mode    => '0555',
     content => template('zone_monitor/bin/rrsig_check.erb'),
