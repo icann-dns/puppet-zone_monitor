@@ -30,9 +30,9 @@ class zone_monitor (
   unless $tsigs.has_key($default_tsig_name) {
     fail("\$tsigs must contain a tisg matching \$default_tsig_name (${default_tsig_name})")
   }
-  gsi_servers.each |String $gsi_server| {
+  $gsi_servers.each |String $gsi_server| {
     unless $remotes.has_key($gsi_server) {
-      fail("\$remotes must contain a server for all entries in \$gsi_servers. ${gsi_servers} is missing")
+      fail("\$remotes must contain a server for all entries in \$gsi_servers. ${gsi_server} is missing")
     }
   }
   $tsig = $tsigs[$default_tsig_name]
