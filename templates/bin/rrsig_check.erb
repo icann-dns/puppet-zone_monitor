@@ -71,7 +71,7 @@ masters = []
   end
 end
 -%>
-my @MASTERS = [qw(<%= masters.join(' ') %>)];
+my @MASTERS = qw(<%= masters.join(' ') %>);
 
 
 my $tsig_name = "<%= @default_tsig_name %>";
@@ -139,7 +139,7 @@ sub do_axfr {
     my $last = pop @axfr;
     my $error;
     if( $first ne $last || $first !~ /IN\s+SOA/ ) { 
-        $error = "ERROR, failed to transfer zone with \"$command -y $tsig_name:secret==\"\n"
+        $error = "ERROR, failed to transfer zone with \"$real_command\"\n"
                . "\n"
                . "SOA 1: " . ($first ? $first : "NOT FOUND\n")
                . "SOA 2: " . ($last ? $last : "NOT FOUND\n")
