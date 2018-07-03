@@ -11,7 +11,7 @@
     <% if data.include?('address6') -%><%= data['address6'] %><%= port %><%- end %>
   )],
 <% end -%>
-)
+);
 
 %masters = (
   default_masters => {
@@ -38,7 +38,7 @@
   },
   <% end -%>
 <% end -%>
-)
+);
 %slaves = (
   default_slaves => {
     servers => [qw(
@@ -64,7 +64,7 @@
   },
   <% end -%>
 <%- end -%>
-)
+);
 
 %zones = (
 <% @zones.each_pair do |zone, config| -%>
@@ -74,4 +74,4 @@
     sign => <% if config.fetch('signed', true) then %>1<% else %>0<% end %>,
   },
 <%- end -%>
-)
+);
