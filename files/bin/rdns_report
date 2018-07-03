@@ -1,0 +1,87 @@
+#!/usr/bin/perl
+
+use strict;
+use warnings;
+use English qw(-no_match_vars);
+use Sort::Naturally;
+
+my @zones = qw( ip6.arpa in-addr.arpa );
+my $master = 'xfr.dns.icann.org';
+my $tmp = "/tmp/reverse_dns_report";
+
+my %delegations;
+
+my $dig = "dig";
+
+foreach my $zone (@zones) {
+
+    my @zonedata = `$dig +noall +answer $zone axfr \@$master`;
+    my $first = shift @zonedata;
+    my $last = pop @zonedata;
+    die "$0 transfer of $zone from $master failed\n" unless ($first eq $last && $first =~ /SOA/);
+
+    foreach my $rr (@zonedata) {
+        if($rr =~ /^(.*?\.)\s+\d+\s+IN\s+NS\s+(.*?)$/) {
+            my $ns = lc $2;
+            push(@{$delegations{$1}}, $ns) unless($delegations{$1} && grep(/$ns/, @{$delegations{$1}}));
+        }
+    }
+}
+
+my %problems;
+
+foreach my $delegation (keys %delegations) {
+    foreach my $nameserver (@{$delegations{$delegation}}) {
+
+        my @addrs = `$dig +noall +answer $nameserver in a $nameserver in aaaa`;
+        if(! grep(/IN\tA/, @addrs)) {
+            $problems{$delegation}{$nameserver} = "doesn't exist";
+            next;
+        }
+
+        my @answer = `$dig +noall +answer \@$nameserver $delegation in ns`;
+        if(! grep(/IN\tNS/, @answer)) {
+            if(grep(/REFUSED/,@answer)) { 
+                $problems{$delegation}{$nameserver} = "REFUSED";
+                next;
+            }
+            if(grep(/SERVFAIL/,@answer)) {
+                $problems{$delegation}{$nameserver} = "SERVFAIL";
+                next;
+            }
+            if(grep(/connection\ timed\ out/,@answer)) {
+                $problems{$delegation}{$nameserver} = "TIMEOUT";
+                next;
+            }
+            $problems{$delegation}{$nameserver} = "is lame";
+            next;
+        }
+        my @delegation_ns_set = @{$delegations{$delegation}};
+        my @authority_ns_set;
+        foreach my $rr (@answer) {
+            if($rr =~ /^($delegation)\s+\d+\s+IN\s+NS\s+(.*?)$/) {
+                my $ns = lc $2;
+                push(@authority_ns_set, $ns) unless(grep(/$ns/, @authority_ns_set));
+            }
+        }
+        my $dns = join ' ', sort @delegation_ns_set;
+        my $ans = join ' ', sort @authority_ns_set;
+        if($dns ne $ans) {
+            $problems{$delegation}{$nameserver} = "authority ns set doesn't match the delegation\n  dele: $dns\n  auth: $ans";
+        }
+    }
+}
+
+foreach my $delegation (sort dnssort keys %problems) {  
+    my $soa = `$dig +noall +answer $delegation in soa`;
+    my $rname = (split /\s+/, $soa)[5];
+    printf "== %s = %s\n", $delegation, $rname ? $rname : "SOA RNAME NOT FOUND";
+    foreach my $nameserver (sort dnssort keys %{$problems{$delegation}}) {
+        print $nameserver . " " . $problems{$delegation}{$nameserver} . "\n";
+    }
+    print "\n";
+}
+
+sub dnssort {
+    ncmp( lc(join '',reverse(split(/\./,$a))), lc(join '',reverse(split(/\./,$b))) );
+}

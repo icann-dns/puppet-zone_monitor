@@ -1,0 +1,190 @@
+#!/usr/bin/perl
+
+use warnings;
+use strict;
+use English qw(-no_match_vars);
+
+### Config
+
+my $gsi_nameservers_conf = shift || "/opt/dist/etc/gsi_nameservers.conf";
+my $gsi_keys_conf = shift || "/opt/dist/etc/gsi_keys.conf";
+
+# Read in our config files
+
+our (%acls, %servers, %masters, %slaves, %zones, $iana_tsig);
+require $gsi_nameservers_conf || die "Failed to read config file $gsi_nameservers_conf\n";
+
+our (%tsigs);
+require $gsi_keys_conf || die "Failed to read config file $gsi_keys_conf\n";
+
+### Main
+
+# Servers
+
+# %servers = (
+#     name => [ list of addresses ],
+
+my @defined_servers = sort keys %servers;
+my @used_servers;
+
+foreach my $server (@defined_servers) {
+
+    my @addresses_from_config = @{$servers{$server}};
+    foreach (@addresses_from_config) {
+        s/\@\d+//;
+    }
+    grep(/\d/, @addresses_from_config)
+      || warn "server $server has no addresses defined\n";
+
+    my @addresses_from_dns = `dig +short $server in a $server in aaaa`;
+    foreach my $afc (@addresses_from_config) {
+        warn "server $server has address $afc not seen in dns\n" unless(grep/$afc/, @addresses_from_dns);
+    }
+    foreach my $afd (@addresses_from_dns) {
+        chomp $afd;
+        next if ($afd =~ /[^0-9a-fA-F.:]/);
+        warn "server $server has address $afd not seen in config\n" unless(grep/$afd/, @addresses_from_config);
+    }
+}
+
+# TSIGs
+
+my @defined_tsigs = sort keys %tsigs;
+my @used_tsigs;
+
+foreach my $tsig (@defined_tsigs) {
+
+    my $algo;
+    defined($tsigs{$tsig}{"algo"})
+        ? $algo = $tsigs{$tsig}{"algo"}
+        : warn "tsig $tsig algo is undefined\n";
+
+    my $secret;
+    defined($tsigs{$tsig}{"secret"})
+        ? $secret = $tsigs{$tsig}{"secret"}
+        : warn "tsig $tsig secret is undefined\n";
+}
+
+# Masters
+
+# %masters = (
+#     master_group => {
+#         tsigs => [ list of tsigs ],
+#         servers => [ list of server names ],
+
+my @defined_masters = sort keys %masters;
+my @used_masters;
+
+foreach my $master (@defined_masters) {
+
+    my @master_tsigs;
+    defined($masters{$master}{"tsigs"})
+      ? @master_tsigs = @{$masters{$master}{"tsigs"}}
+      : warn "master $master tsigs undefined\n";
+    foreach my $tsig (@master_tsigs) {
+        defined($tsigs{$tsig})
+          || warn "master $master tsig $tsig is undefined\n";
+    }
+    push @used_tsigs, @master_tsigs;
+
+    my @master_servers;
+    defined($masters{$master}{"servers"})
+      ? @master_servers = @{$masters{$master}{"servers"}}
+      : warn "master $master servers undefined\n";
+    foreach my $server (@master_servers) {
+        defined($servers{$server})
+          || warn "master $master server $server is undefined\n";
+    }
+    push @used_servers, @master_servers;
+}
+
+# Slaves
+
+# %slaves = (
+#     slave_group => {
+#         tsigs => [ list of tsigs ],
+#         servers => [ list of server names ],
+
+my @defined_slaves = sort keys %slaves;
+my @used_slaves;
+
+# the gsi slave group is used by the provisioning system itself
+push @used_slaves, "gsi";
+
+foreach my $slave (sort keys %slaves) {
+
+    my @slave_tsigs;
+    defined($slaves{$slave}{"tsigs"})
+      ? @slave_tsigs = @{$slaves{$slave}{"tsigs"}}
+      : warn "slave $slave tsigs undefined\n";
+    foreach my $tsig (@slave_tsigs) {
+        defined($tsigs{$tsig})
+          || warn "slave $slave tsig $tsig is undefined\n";
+    }
+    push @used_tsigs, @slave_tsigs;
+
+    my @slave_servers;
+    defined($slaves{$slave}{"servers"})
+      ? @slave_servers = @{$slaves{$slave}{"servers"}}
+      : warn "slave $slave servers undefined\n";
+    foreach my $server (@slave_servers) {
+        defined($servers{$server})
+          || warn "slave $slave server $server is undefined\n";
+    }
+    push @used_servers, @slave_servers;
+}
+
+# Zones
+
+# %zones = (
+#     zone => {
+#         masters => master_group,
+#         slaves => slave_group,
+#         sign => BOOL
+
+foreach my $zone (sort keys %zones) {
+
+    my $master;
+    defined($zones{$zone}{"masters"})
+      ? $master = $zones{$zone}{"masters"}
+      : warn "zone $zone masters undefined\n";
+    defined($masters{$master}) 
+      || warn "zone $zone master $master undefined\n";
+    push @used_masters, $master;
+
+    my $slave;
+    defined($zones{$zone}{"slaves"})
+      ? $slave = $zones{$zone}{"slaves"}
+      : warn "zone $zone slaves undefined\n";
+    defined($slaves{$slave})
+      || warn "zone $zone slave $slave undefined\n";
+    push @used_slaves, $slave;
+
+    my $sign;
+    defined($zones{$zone}{"sign"})
+      || warn "zone $zone sign state undefined\n";
+}
+
+# Unused servers
+
+foreach my $defserv (@defined_servers) {
+    warn "server $defserv is not used\n" unless(grep /^($defserv)$/, @used_servers);
+}
+
+# Unused masters
+
+foreach my $defmast (@defined_masters) {
+    warn "master $defmast is not used\n" unless(grep /^($defmast)$/, @used_masters);
+}
+
+# Unused slaves
+
+foreach my $defslav (@defined_slaves) {
+    warn "slave $defslav is not used\n" unless(grep /^($defslav)$/, @used_slaves);
+}
+
+# Unused keys
+
+foreach my $deftsig (@defined_tsigs) {
+    warn "tsig $deftsig is not used\n" unless(grep /^($deftsig)$/, @used_tsigs);
+}

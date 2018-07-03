@@ -1,0 +1,335 @@
+#!/usr/bin/perl
+
+use warnings;
+use strict; no strict 'refs';
+use English qw( -no_match_vars );
+use POSIX qw( strftime );
+use Time::HiRes qw( gettimeofday tv_interval );
+use Date::Calc qw( Delta_DHMS Mktime );
+
+BEGIN {
+    $OUTPUT_AUTOFLUSH = 1;
+}
+
+
+### Config
+
+
+# GSI Config 
+my $conf = "/home/dnsops/etc/gsi_nameservers.conf";
+our (%servers, %tsigs, %masters, %slaves, %zones);
+require $conf || die "Failed to read config file $conf\n";
+
+# L-root Config
+my $l_conf = "/home/dnsops/etc/lroot_nameservers.conf";
+our (%l_servers, @l_zones);
+require $l_conf || die "Failed to read config file $l_conf\n";
+
+# Ubuntu L-root Config
+my $u_l_conf = "/home/dnsops/etc/ubuntu_lroot_nameservers.conf";
+our (%ubuntu_l_servers);
+require $u_l_conf || die "Failed to read config file $u_l_conf\n";
+
+# Merge in Ubuntu server hash
+my %merge_hash = (%l_servers, %ubuntu_l_servers);
+%l_servers = %merge_hash;
+
+
+# we need a recent dig that understands nsid 
+
+my $dig = "dig +time=5 +tries=3 +norecurse +dnssec +nsid";
+
+# How many digs may run at once
+
+my $MAX_CHILDREN = 500;
+
+# How much SOA serial lag allowed before we report 
+
+my $MAX_LAG = 2;
+
+# DNSSEC RRSIG 
+# Report if the remaining signature validity time is less than:
+my $validity_time_remaining_threshold = 48; # Hours
+my $validity_perc_remaining_threshold = 20; # Percent
+my $validity_ttls_remaining_threshold = 2;  # Multiples of the RRSIG TTL
+
+
+### Main
+
+my @tests;
+
+$MAX_LAG = shift if(@ARGV && $ARGV[0] =~ /^\d+$/);
+
+# How many zones will be tested
+my $zone_cnt = (scalar keys %zones) + (scalar @l_zones);
+
+# Keep a quick way to lookup the name of servers we are using
+my %reverse;
+
+
+# Build tests from GSI config
+
+foreach my $zone (sort keys %zones) {
+    my $label = $zone;
+    $label .= '.' unless($label =~ /\.$/);
+    if($zones{$zone}{"sign"}) {
+        foreach my $server (@{$slaves{"gsi"}{"servers"}}) {
+            foreach my $addr (@{$servers{$server}}) {
+                my $v = ( $addr =~ /:/ ? 6 : 4 );
+                my $test = join("%%",$addr,$label);
+                push(@tests, $test) unless(grep(/^($test)$/, @tests));
+                $reverse{$addr} = $server . '[' . $v . ']' unless($reverse{$addr});
+            }
+        }
+    }
+    else {
+        my $master_group = $zones{$zone}{"masters"};
+        foreach my $server (@{$masters{$master_group}{"servers"}}) {
+            foreach my $addr (@{$servers{$server}}) {
+                my $v = ( $addr =~ /:/ ? 6 : 4 );
+                my $test = join("%%",$addr,$label);
+                push(@tests, $test) unless(grep(/^($test)$/, @tests));
+                $reverse{$addr} = $server . '[' . $v . ']' unless($reverse{$addr});
+            }
+        }
+    }
+    my $slave_group = $zones{$zone}{"slaves"};
+    foreach my $server (@{$slaves{$slave_group}{"servers"}}) {
+        foreach my $addr (@{$servers{$server}}) {
+            my $v = ( $addr =~ /:/ ? 6 : 4 );
+            my $test = join("%%",$addr,$label);
+            push(@tests, $test) unless(grep(/^($test)$/, @tests));
+            $reverse{$addr} = $server . '[' . $v . ']' unless($reverse{$addr});
+        }
+    }
+
+}
+
+
+# Build test from L-root config
+
+foreach my $zone (@l_zones) {
+    my $label = $zone;
+    $label .= '.' unless($label =~ /\.$/);
+    foreach my $ns (keys %l_servers) {
+        foreach my $addr (@{$l_servers{$ns}}) {
+            my $v = ( $addr =~ /:/ ? 6 : 4 );
+            my $test = join("%%",$addr,$label);
+            push(@tests, $test) unless(grep(/^($test)$/, @tests));
+            $reverse{$addr} = $ns . '[' . $v . ']' unless($reverse{$addr});
+        }
+    }
+}
+
+
+my $server_cnt = scalar keys %reverse;
+
+# How many test queries will be performed
+# For each zone:server tuple we do 4 queries: SOA and DNSKEY, over UDP and TCP
+my $query_cnt = scalar @tests * 4;
+
+# Get a timestamp before beginning the test queries
+my $time = [gettimeofday];
+
+# Run the tests
+my ($href_zones, $ref_errors) = do_tests(@tests);
+
+# Test queries are finished, calculate the time elapsed since they began
+my $elapsed = sprintf("%2.2f",tv_interval($time));
+
+my $report ="";
+
+# Generate the report
+foreach my $zone (sort keys %$href_zones) {
+    my $updated = length $report;
+    foreach my $serial (reverse sort keys %{$href_zones->{$zone}}) {
+        if($serial =~ /[A-Z]/) {
+            my (%seen, @addresses);
+            foreach my $addrprot (@{$href_zones->{$zone}->{$serial}}) {
+                my ($addr,$proto) = split(/%%/, $addrprot);
+                $reverse{$addr} =~ /^(.*?)\[(\d)\]$/;
+                push(@{$seen{$1}}, $2 . ($proto eq "UDP" ? "u" : "t") );
+            }
+            foreach my $name (sort keys %seen) {
+                push(@addresses, sprintf("%s [%s]", $name, join(',', @{$seen{$name}})) );
+            }
+            $report .= sprintf("%-32s %7s %s\n", $zone, $serial,
+                       join("\n                                         ", @addresses));
+        }
+    }
+    my $recent;
+    foreach my $serial (reverse sort keys %{$href_zones->{$zone}}) {
+        if($serial =~ /\d+/) {
+            $recent = $serial unless(defined($recent) || $serial =~ /[A-Z]/);
+            my $lag = defined($recent) ? $serial - $recent : 0;                
+            if ( $lag <= -$MAX_LAG ) {
+                my (%seen, @addresses);
+                foreach my $addrprot (@{$href_zones->{$zone}->{$serial}}) {
+                    my ($addr,$proto) = split(/%%/, $addrprot);
+                    $reverse{$addr} =~ /^(.*?)\[(\d)\]$/;
+                    push(@{$seen{$1}}, $2 . ($proto eq "UDP" ? "u" : "t") );
+                }
+                foreach my $name (sort keys %seen) {
+                    push(@addresses, sprintf("%s [%s]", $name, join(',', @{$seen{$name}})) );
+                }
+                $report .= sprintf("%-32s %7s %s\n", $zone, $lag,
+                           join("\n                                         ", @addresses));
+            }
+        }
+    }
+#    $report .= "\n" unless($updated == length $report);
+}
+
+# Print the report
+if($report) {
+    print "\n"
+        . "Performed " . $query_cnt . " queries checking the SOA and DNSKEY RRSets\n"
+        . "of " . $zone_cnt . " zones on " . $server_cnt . " servers in " . $elapsed . " seconds.\n"
+        . "\n"
+        . "Reporting on:\n"
+        . "    ERRORS\n"
+        . "    DOWN servers\n"
+        . "    SERIAL lag of $MAX_LAG or more\n"
+        . "    RRSIGs (over the SOA and DNSKEY RRSets and labelled SOASIG & KEYSIG) where:\n"
+        . "        Validity time remaining is less than $validity_time_remaining_threshold hours\n"
+        . "        Validity percent remaining is less than $validity_perc_remaining_threshold percent\n" 
+        . "        Validity time remaining is less than $validity_ttls_remaining_threshold times the TTL\n"
+        . "\n"
+        . "Querying with: $dig\n"
+        . "\n"
+        . "Zone                             Status  Affected\n"
+        . "-------------------------------- ------- ",
+          "-----------------------------------\n"
+        . $report
+        . "\n";
+}
+
+print "\n\nError details:\n\n", @$ref_errors, "\n" if(@$ref_errors);
+
+
+### Subroutines
+
+# Perform the tests
+sub do_tests {
+
+    my @tests = @_;
+    my %zones;
+    my @errors;
+
+    # Perform the test queries
+    while (@tests) {
+
+        my $children = 0;
+        my @handles;
+
+        # Run up to $MAX_CHILDREN `dig`s at a time
+        while ($children < $MAX_CHILDREN && @tests) {
+            my $test = shift @tests;
+            my ($server,$zone) = split(/%%/,$test);
+            if($server =~ /^(.*?)\@(\d+)/) {
+                $server = "$1 -p $2";
+            } else {
+                $server = "$server -p 53";
+            }
+            open($test . "%%UDP", "$dig \@$server +notcp $zone SOA $zone DNSKEY |") || die;
+            $children++;
+            push(@handles,$test . "%%UDP");
+            open($test . "%%TCP", "$dig \@$server +tcp $zone SOA $zone DNSKEY |") || die;
+            $children++;
+            push(@handles,$test . "%%TCP");
+        }
+        # Walk through the file handles for each test and gather the results of the `dig`s
+        foreach my $fh (@handles) {
+            my ($server,$zone,$proto) = split(/%%/,$fh);
+            my $serial;
+            my @output = <$fh>;
+            foreach (@output) {
+                if(/^$zone\s+\d+\s+IN\s+SOA\s+.*?\s+.*?\s+(\d+)\s+\d+\s+\d+\s+\d+\s+\d+$/) {
+                    $serial = $1;
+                    push(@{$zones{$zone}{$serial}}, $server . "%%" . $proto);
+                } 
+                if(/^$zone\s+\d+\s+IN\s+RRSIG\s+SOA\s+\d+\s+\d+\s+\d+\s+(\d+)\s+(\d+)\s+\d+\s+/) {
+                    my $validity_report = get_validity($_);
+                    if($validity_report) {
+                        push(@{$zones{$zone}{"SOASIG"}}, $server . "%%" . $proto);
+                        push(@errors, "SOASIG: " . $zone . " \@ " . $reverse{$server} . " " . $server . "\n\n"
+                                    . $validity_report . "\n");
+                    }
+                }
+                if(/^$zone\s+\d+\s+IN\s+RRSIG\s+DNSKEY\s+\d+\s+\d+\s+\d+\s+(\d+)\s+(\d+)\s+\d+\s+/) {
+                    my $validity_report = get_validity($_);
+                    if($validity_report) {
+                        push(@{$zones{$zone}{"KEYSIG"}}, $server . "%%" . $proto);
+                        push(@errors, "KEYSIG: " . $zone . " \@ " . $reverse{$server} . " " . $server . "\n\n"
+                                    . $validity_report . "\n");
+                    }
+                }
+            }
+            $children--;
+            close($fh);
+            my $retval = $? >> 8;
+            if( ! $serial && $retval == 9 ) {
+                push(@{$zones{$zone}{"DOWN"}}, $server . "%%" . $proto);
+            }
+            elsif( ! $serial ) {
+                push(@{$zones{$zone}{"ERROR"}}, $server . "%%" . $proto);
+                push(@errors, "ERROR: " . $zone . " \@ " . $reverse{$server} . " " . $server . "\n", @output);
+            }
+        }
+    }
+
+    # Return a reference to the hash containing the results
+    return(\%zones, \@errors);
+}
+
+
+sub get_validity {
+    my @rrsigs = @_;
+
+    my $report;
+
+    foreach my $rr (@rrsigs) {
+
+        if($rr =~ /^(.*?)\s+(\d+)\W+IN\W+RRSIG\W+([A-Z]+)\ \d\ \d\ \d+\ (\d+)\ (\d+)\ (\d+)/) {
+
+            my ($owner,$ttl,$rrtype,$expiry,$inception,$keytag) = ($1,$2,$3,$4,$5,$6);
+
+            my ($TTLd,$TTLh,$TTLm,$TTLs) = (gmtime($ttl))[7,2,1,0];
+
+            $expiry =~ /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/;
+            my @exp = ($1,$2,$3,$4,$5,$6);
+            my $exp_time = Mktime(@exp);
+
+            $inception =~ /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/;
+            my @inc = ($1,$2,$3,$4,$5,$6);
+            my $inc_time = Mktime(@inc);
+
+            my @now = (localtime(time))[5,4,3,2,1,0];
+            $now[0] = $now[0] + 1900;
+            $now[1] = $now[1] + 1;
+            my $now_time = time;
+
+            my ($TDd,$TDh,$TDm,$TDs) = Delta_DHMS(@inc,@exp);
+            my ($RDd,$RDh,$RDm,$RDs) = Delta_DHMS(@now,@exp);
+
+            my $val_time = $exp_time - $inc_time;
+            my $rem_time = $exp_time - $now_time;
+            my $rem_perc = $rem_time / $val_time * 100;
+
+            if ( $rem_time < $ttl * $validity_ttls_remaining_threshold
+              || $rem_time < 3600 * $validity_time_remaining_threshold
+              || $rem_perc < $validity_perc_remaining_threshold ) {
+                $report .= sprintf("%-20s %-6s %-6d %3d days, %02d:%02d:%02d %3d days, %02d:%02d:%02d %3d days, %02d:%02d:%02d %3d\n",
+                  $owner, $rrtype, $keytag, $TTLd,$TTLh,$TTLm,$TTLs, $TDd,$TDh,$TDm,$TDs, $RDd,$RDh,$RDm,$RDs, $rem_perc);
+            }
+        }
+    }
+    if($report) {
+        return sprintf("OWNERNAME            RRTYPE KEYTAG TTL                TOTAL VALIDITY     REMAINING VALIDITY %%\n"
+                     . "==================== ====== ====== ================== ================== ================== ===\n"
+                     . $report);
+    }
+    else {
+        return undef;
+    }
+}

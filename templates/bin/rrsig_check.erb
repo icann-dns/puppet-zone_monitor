@@ -1,0 +1,196 @@
+#!/usr/bin/perl
+
+# Copyright (c) 2010, Internet Corporation for Assigned Names and Numbers
+# 
+# Permission to use, copy, modify, and/or distribute this software for any
+# purpose with or without fee is hereby granted, provided that the above
+# copyright notice and this permission notice appear in all copies.
+#
+# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+# WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+# MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+# ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+# WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+# ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+# OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+# 2010 Dave Knight <dave@knig.ht>
+
+# Notes:
+#
+# Calls out to dig to do the zone transfer as there is currently only
+# support for TSIG with HMAC-MD5 in Net::DNS
+
+
+use warnings;
+use strict;
+use English qw(-no_match_vars);
+use Getopt::Std;
+use Date::Calc qw( Delta_DHMS Mktime );
+
+my $VERSION = '0.0.1';
+my $DEBUG = 0;
+$Getopt::Std::STANDARD_HELP_VERSION = 1;
+
+BEGIN {
+    $OUTPUT_AUTOFLUSH = 1;
+}
+
+my $conf = "<%= @conf_dir %>/nameservers.conf";
+our (%servers, %masters, %slaves, %zones);
+require $conf || die "Failed to read config file $conf\n";
+
+my $DIG = "dig";
+
+my $DAYS_WARN = 3;
+my $DAYS_CRIT = 2;
+my $TTLS_WARN = 2;
+my $TTLS_CRIT = 1;
+
+my %opts;
+getopts('C:W:c:w:h', \%opts);
+
+if($opts{h}) {
+    HELP_MESSAGE();
+    exit(4);
+}
+
+$DAYS_WARN = $opts{W} if($opts{W});
+$DAYS_CRIT = $opts{C} if($opts{C});
+$TTLS_WARN = $opts{w} if($opts{w});
+$TTLS_CRIT = $opts{c} if($opts{c});
+
+<%- 
+masters = []
+@gsi_servers.each do |gsi_server|
+  if @remotes[gsi_server].has_key?('address4')
+    masters << @remotes[gsi_server]['address4']
+  end
+  if @remotes[gsi_server].has_key?('address6')
+    masters << @remotes[gsi_server]['address6']
+  end
+end
+-%>
+my @MASTERS = [qw(<%= masters.join(' ') %>)]
+
+
+my $tsig_name = "<%= @default_tsig_name %>"
+my $tsig_algo = "<%= @tsig['algo'] %>"
+my $tsig_secr = "<%= @tsig['data'] %>"
+my $TSIG = "-y " . $tsig_algo . ":" . $tsig_name . ":" . $tsig_secr;
+
+my (@criticals, @warnings);
+
+foreach my $ZONE (sort keys %zones) {
+
+    next unless $zones{$ZONE}{"sign"};
+
+    my ($status, @axfr, $errors);
+    foreach my $master (@MASTERS) {
+        ($status, @axfr) = do_axfr($ZONE,$master,$TSIG);
+        last unless($status);
+        $errors .= $status;
+    }
+    if($status) { 
+        print "Failed to transfer $ZONE from any of ", join(', ', @MASTERS), "\n";
+        print "Errors:\n", $status, "\n";
+        next;
+    }
+
+    my ($ok,$timewarn,$timecrit,$ttlswarn,$ttlscrit) = do_analyse(@axfr);
+
+    if($timecrit || $ttlscrit) {
+        push @criticals, sprintf "$ZONE: "
+            . ($timecrit ? "$timecrit RRSIGs with less than $DAYS_CRIT days remaining. " : "")
+            . ($ttlscrit ? "$ttlscrit RRSIGs with less than $TTLS_CRIT TTLs remaining. " : "")
+            . "\n";
+    }
+    elsif($timewarn || $ttlswarn) {
+        push @warnings, sprintf "$ZONE: "
+            . ($timewarn ? "$timewarn RRSIGs with less than $DAYS_WARN days remaining. " : "")
+            . ($ttlswarn ? "$ttlswarn RRSIGs with less than $TTLS_WARN TTLs remaining. " : "")
+            . "\n";
+    }
+    else {
+#        print "OK, $ok RRSIGs with more than $DAYS_WARN days remaining and more than $TTLS_WARN TTLs remaining.\n";
+    }
+}
+
+
+print "CRITICAL:\n\n @criticals\n\n" if(@criticals);
+print "WARNING:\n\n @warnings\n" if(@warnings);
+
+
+sub HELP_MESSAGE {
+    print "$0 -Z <zone> -M <master> [-T [hmac:]name:key] "
+        . "[-c <TTLs> ($TTLS_CRIT)] [-w <TTLs> ($TTLS_WARN)] [-C <days> ($DAYS_CRIT)] [-W <days> ($DAYS_WARN)]\n";
+}
+
+sub VERSION_MESSAGE {
+    print $VERSION, "\n";
+}
+
+sub do_axfr {
+    my ($zone,$master,$tsig) = @_;
+    my $command = "$DIG +noall +answer \@$master $zone AXFR";
+    my $real_command = $command . " " . $tsig;
+    my @axfr = `$real_command`;
+    my $first = shift @axfr;
+    my $last = pop @axfr;
+    my $error;
+    if( $first ne $last || $first !~ /IN\s+SOA/ ) { 
+        $error = "ERROR, failed to transfer zone with \"$command -y $tsig_name:secret==\"\n"
+               . "\n"
+               . "SOA 1: " . ($first ? $first : "NOT FOUND\n")
+               . "SOA 2: " . ($last ? $last : "NOT FOUND\n")
+               . "\n";
+        return $error;
+    }
+    return 0, @axfr;
+}
+
+sub do_analyse {
+    my @axfr = @_;
+    my ($ok,$timewarn,$timecrit,$ttlswarn,$ttlscrit) = (0,0,0,0,0);
+
+    foreach(@axfr) {
+        if(/^(.*?)\s+(\d+)\s+IN\s+RRSIG\s+(.*?)\s\d\s\d\s\d+\s(\d+)\s(\d+)\s/) {
+
+            my ($owner,$ttl,$rrtype,$expiry,$inception) = ($1,$2,$3,$4,$5);
+
+            $expiry =~ /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/;
+            my @exp = ($1,$2,$3,$4,$5,$6);
+            my $exp_time = Mktime(@exp);
+
+            $inception =~ /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/;
+            my @inc = ($1,$2,$3,$4,$5,$6);
+            my $inc_time = Mktime(@inc);
+
+            my @now = (localtime(time))[5,4,3,2,1,0];
+            $now[0] = $now[0] + 1900;
+            $now[1] = $now[1] + 1;
+            my $now_time = time;
+
+            my ($TDd,$TDh,$TDm,$TDs) = Delta_DHMS(@inc,@exp); # Total
+            my ($RDd,$RDh,$RDm,$RDs) = Delta_DHMS(@now,@exp); # Remaining
+            my $val_time = $exp_time - $inc_time;
+            my $rem_time = $exp_time - $now_time;
+
+            if($RDd < $DAYS_CRIT || $rem_time < ($ttl * $TTLS_CRIT)) {
+		if( $DEBUG ) { print "$owner: $ttl $rrtype $expiry $inception\n" ; }
+                $timecrit++ if($RDd < $DAYS_CRIT);
+                $ttlscrit++ if($rem_time < ($ttl * $TTLS_CRIT));
+            }
+            elsif($RDd < $DAYS_WARN || $rem_time < ($ttl * $TTLS_WARN)) {
+		if( $DEBUG ) { print "$owner: $ttl $rrtype $expiry $inception\n" ; }
+                $timewarn++ if($RDd < $DAYS_WARN);
+                $ttlswarn++ if($rem_time < ($ttl * $TTLS_WARN));
+            }
+            else {
+                $ok++;
+            }
+        }
+    }
+    return ($ok,$timewarn,$timecrit,$ttlswarn,$ttlscrit);
+}
+# vim: set filetype=ruby:
