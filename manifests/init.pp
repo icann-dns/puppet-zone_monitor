@@ -23,9 +23,9 @@ class zone_monitor (
   String                             $default_tsig_name    = 'NOKEY',
   Array[String]                      $default_masters      = [],
   Array[String]                      $default_provide_xfrs = [],
-  Enum['present', 'absent']          $zone_report_ensure   = 'prsent',
-  Enum['present', 'absent']          $rrsig_report_ensure  = 'prsent',
-  Enum['present', 'absent']          $rdns_report_ensure   = 'prsent',
+  Enum['present', 'absent']          $zone_report_ensure   = 'present',
+  Enum['present', 'absent']          $rrsig_report_ensure  = 'present',
+  Enum['present', 'absent']          $rdns_report_ensure   = 'present',
 ) {
   unless $tsigs.has_key($default_tsig_name) {
     fail("\$tsigs must contain a tisg matching \$default_tsig_name (${default_tsig_name})")
