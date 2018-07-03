@@ -71,12 +71,12 @@ masters = []
   end
 end
 -%>
-my @MASTERS = [qw(<%= masters.join(' ') %>)]
+my @MASTERS = [qw(<%= masters.join(' ') %>)];
 
 
-my $tsig_name = "<%= @default_tsig_name %>"
-my $tsig_algo = "<%= @tsig['algo'] %>"
-my $tsig_secr = "<%= @tsig['data'] %>"
+my $tsig_name = "<%= @default_tsig_name %>";
+my $tsig_algo = "<%= @tsig['algo'] %>";
+my $tsig_secr = "<%= @tsig['data'] %>";
 my $TSIG = "-y " . $tsig_algo . ":" . $tsig_name . ":" . $tsig_secr;
 
 my (@criticals, @warnings);

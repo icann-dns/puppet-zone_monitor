@@ -16,7 +16,7 @@ BEGIN {
 
 
 # GSI Config 
-my $conf = "/home/dnsops/etc/gsi_nameservers.conf";
+my $conf = "<%= @conf_dir %>/nameservers.conf";
 our (%servers, %tsigs, %masters, %slaves, %zones);
 require $conf || die "Failed to read config file $conf\n";
 
