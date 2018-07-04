@@ -61,7 +61,7 @@ my @tests;
 $MAX_LAG = shift if(@ARGV && $ARGV[0] =~ /^\d+$/);
 
 # How many zones will be tested
-my $zone_cnt = (scalar keys %zones) #+ (scalar @l_zones);
+my $zone_cnt = (scalar keys %zones); #+ (scalar @l_zones);
 
 # Keep a quick way to lookup the name of servers we are using
 my %reverse;
