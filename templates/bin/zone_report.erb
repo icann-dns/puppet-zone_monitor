@@ -6,6 +6,8 @@ use English qw( -no_match_vars );
 use POSIX qw( strftime );
 use Time::HiRes qw( gettimeofday tv_interval );
 use Date::Calc qw( Delta_DHMS Mktime );
+use YAML::XS qw(LoadFile);
+use File::Glob ':bsd_glob';
 
 BEGIN {
     $OUTPUT_AUTOFLUSH = 1;
@@ -14,41 +16,27 @@ BEGIN {
 
 ### Config
 
-
 # GSI Config 
 my $conf = "<%= @conf_dir %>/nameservers.conf";
 our (%servers, %tsigs, %masters, %slaves, %zones);
 require $conf || die "Failed to read config file $conf\n";
 
-# L-root Config
-#my $l_conf = "/home/dnsops/etc/lroot_nameservers.conf";
-#our (%l_servers, @l_zones);
-#require $l_conf || die "Failed to read config file $l_conf\n";
-
-# Ubuntu L-root Config
-#my $u_l_conf = "/home/dnsops/etc/ubuntu_lroot_nameservers.conf";
-#our (%ubuntu_l_servers);
-#require $u_l_conf || die "Failed to read config file $u_l_conf\n";
-
-# Merge in Ubuntu server hash
-#my %merge_hash = (%l_servers, %ubuntu_l_servers);
-#%l_servers = %merge_hash;
-
-
-# we need a recent dig that understands nsid 
-
+<%- if @monitor_imrs -%>
+my $node_data = <%= @node_hiera_data %>;
+my @imrs_node_files = bsd_glob("$node_data/*\.l\.{dns\.icann\.org,root-servers\.org}.yaml")
+my @imrs_zones = qw(. root-servers.net. arpa.);
+my %imrs_nodes = ();
+foreach $file (@imrs_node_files) {
+  my $node_yaml = LoadFile($file);
+  if $node_yaml->{'status'}{'operational'} {
+    my $node = substr(basename($file), 0, -5);
+    %imrs_nodes[$node] = $node_yaml;
+  }
+}
+<%- end -%>
 my $dig = "dig +time=5 +tries=3 +norecurse +dnssec +nsid";
-
-# How many digs may run at once
-
 my $MAX_CHILDREN = 500;
-
-# How much SOA serial lag allowed before we report 
-
 my $MAX_LAG = 2;
-
-# DNSSEC RRSIG 
-# Report if the remaining signature validity time is less than:
 my $validity_time_remaining_threshold = 48; # Hours
 my $validity_perc_remaining_threshold = 20; # Percent
 my $validity_ttls_remaining_threshold = 2;  # Multiples of the RRSIG TTL
@@ -57,11 +45,7 @@ my $validity_ttls_remaining_threshold = 2;  # Multiples of the RRSIG TTL
 ### Main
 
 my @tests;
-
 $MAX_LAG = shift if(@ARGV && $ARGV[0] =~ /^\d+$/);
-
-# How many zones will be tested
-my $zone_cnt = (scalar keys %zones); #+ (scalar @l_zones);
 
 # Keep a quick way to lookup the name of servers we are using
 my %reverse;
@@ -106,37 +90,33 @@ foreach my $zone (sort keys %zones) {
 }
 
 
+<%- if @monitor_imrs -%>
 # Build test from L-root config
-
-#foreach my $zone (@l_zones) {
-#    my $label = $zone;
-#    $label .= '.' unless($label =~ /\.$/);
-#    foreach my $ns (keys %l_servers) {
-#        foreach my $addr (@{$l_servers{$ns}}) {
-#            my $v = ( $addr =~ /:/ ? 6 : 4 );
-#            my $test = join("%%",$addr,$label);
-#            push(@tests, $test) unless(grep(/^($test)$/, @tests));
-#            $reverse{$addr} = $ns . '[' . $v . ']' unless($reverse{$addr});
-#        }
-#    }
-#}
-
-
-my $server_cnt = scalar keys %reverse;
-
-# How many test queries will be performed
-# For each zone:server tuple we do 4 queries: SOA and DNSKEY, over UDP and TCP
-my $query_cnt = scalar @tests * 4;
-
-# Get a timestamp before beginning the test queries
-my $time = [gettimeofday];
-
+foreach my $zone (@imrs_zones) {
+  my $label = $zone;
+  $label .= '.' unless($label =~ /\.$/);
+  foreach $node (keys %imrs_nodes) {
+    foreach $interface (keys $imrs_nodes{$node}{'network::interfaces'}) {
+      if exists $imrs_nodes{$node}{'network::interfaces'}{$interface}{'gw4'} {
+        my ($addr, $subnet) = split(/\//, $imrs_nodes{$node}{'network::interfaces'}{$interface}{'addr4'};
+        my $test = join("%%",$addr,$label);
+        push(@tests, $test) unless(grep(/^($test)$/, @tests));
+        $reverse{$addr} = $node . '[' . $v . ']' unless($reverse{$addr});
+      }
+      if exists $imrs_nodes{$node}{'network::interfaces'}{$interface}{'gw6'} {
+        my ($addr, $subnet) = split(/\//, $imrs_nodes{$node}{'network::interfaces'}{$interface}{'addr6'};
+        my $test = join("%%",$addr,$label);
+        push(@tests, $test) unless(grep(/^($test)$/, @tests));
+        $reverse{$addr} = $node . '[' . $v . ']' unless($reverse{$addr});
+      }
+    }
+  }
+}
+<%- end -%>
 # Run the tests
+my $time = [gettimeofday];
 my ($href_zones, $ref_errors) = do_tests(@tests);
-
-# Test queries are finished, calculate the time elapsed since they began
 my $elapsed = sprintf("%2.2f",tv_interval($time));
-
 my $report ="";
 
 # Generate the report
@@ -183,9 +163,6 @@ foreach my $zone (sort keys %$href_zones) {
 # Print the report
 if($report) {
     print "\n"
-        . "Performed " . $query_cnt . " queries checking the SOA and DNSKEY RRSets\n"
-        . "of " . $zone_cnt . " zones on " . $server_cnt . " servers in " . $elapsed . " seconds.\n"
-        . "\n"
         . "Reporting on:\n"
         . "    ERRORS\n"
         . "    DOWN servers\n"

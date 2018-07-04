@@ -26,7 +26,10 @@ class zone_monitor (
   Enum['present', 'absent']          $zone_report_ensure   = 'present',
   Enum['present', 'absent']          $rrsig_report_ensure  = 'present',
   Enum['present', 'absent']          $rdns_report_ensure   = 'present',
+  Stdlib::Absolutepath               $node_hiera_data     = '/etc/hieradata/nodes',
+  Boolean                            $monitor_imrs        = true,
 ) {
+  ensure_packages(['libyaml-perl'])
   unless $tsigs.has_key($default_tsig_name) {
     fail("\$tsigs must contain a tisg matching \$default_tsig_name (${default_tsig_name})")
   }
