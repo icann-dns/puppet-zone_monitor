@@ -53,4 +53,9 @@ class zone_monitor (
     mode    => '0555',
     content => template('zone_monitor/bin/rrsig_check.erb'),
   }
+  file {"${bin_dir}/zone_report":
+    ensure  => $zone_report_ensure,
+    mode    => '0555',
+    content => template('zone_monitor/bin/zone_report.erb'),
+  }
 }

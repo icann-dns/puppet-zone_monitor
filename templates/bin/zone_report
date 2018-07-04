@@ -21,18 +21,18 @@ our (%servers, %tsigs, %masters, %slaves, %zones);
 require $conf || die "Failed to read config file $conf\n";
 
 # L-root Config
-my $l_conf = "/home/dnsops/etc/lroot_nameservers.conf";
-our (%l_servers, @l_zones);
-require $l_conf || die "Failed to read config file $l_conf\n";
+#my $l_conf = "/home/dnsops/etc/lroot_nameservers.conf";
+#our (%l_servers, @l_zones);
+#require $l_conf || die "Failed to read config file $l_conf\n";
 
 # Ubuntu L-root Config
-my $u_l_conf = "/home/dnsops/etc/ubuntu_lroot_nameservers.conf";
-our (%ubuntu_l_servers);
-require $u_l_conf || die "Failed to read config file $u_l_conf\n";
+#my $u_l_conf = "/home/dnsops/etc/ubuntu_lroot_nameservers.conf";
+#our (%ubuntu_l_servers);
+#require $u_l_conf || die "Failed to read config file $u_l_conf\n";
 
 # Merge in Ubuntu server hash
-my %merge_hash = (%l_servers, %ubuntu_l_servers);
-%l_servers = %merge_hash;
+#my %merge_hash = (%l_servers, %ubuntu_l_servers);
+#%l_servers = %merge_hash;
 
 
 # we need a recent dig that understands nsid 
@@ -65,7 +65,7 @@ my $zone_cnt = (scalar keys %zones) + (scalar @l_zones);
 
 # Keep a quick way to lookup the name of servers we are using
 my %reverse;
-
+my @gsi_servers = qw(<%= @gsi_servers.join(' ') %>)
 
 # Build tests from GSI config
 
@@ -73,7 +73,7 @@ foreach my $zone (sort keys %zones) {
     my $label = $zone;
     $label .= '.' unless($label =~ /\.$/);
     if($zones{$zone}{"sign"}) {
-        foreach my $server (@{$slaves{"gsi"}{"servers"}}) {
+        foreach my $server (@gsi_servers) {
             foreach my $addr (@{$servers{$server}}) {
                 my $v = ( $addr =~ /:/ ? 6 : 4 );
                 my $test = join("%%",$addr,$label);
@@ -108,18 +108,18 @@ foreach my $zone (sort keys %zones) {
 
 # Build test from L-root config
 
-foreach my $zone (@l_zones) {
-    my $label = $zone;
-    $label .= '.' unless($label =~ /\.$/);
-    foreach my $ns (keys %l_servers) {
-        foreach my $addr (@{$l_servers{$ns}}) {
-            my $v = ( $addr =~ /:/ ? 6 : 4 );
-            my $test = join("%%",$addr,$label);
-            push(@tests, $test) unless(grep(/^($test)$/, @tests));
-            $reverse{$addr} = $ns . '[' . $v . ']' unless($reverse{$addr});
-        }
-    }
-}
+#foreach my $zone (@l_zones) {
+#    my $label = $zone;
+#    $label .= '.' unless($label =~ /\.$/);
+#    foreach my $ns (keys %l_servers) {
+#        foreach my $addr (@{$l_servers{$ns}}) {
+#            my $v = ( $addr =~ /:/ ? 6 : 4 );
+#            my $test = join("%%",$addr,$label);
+#            push(@tests, $test) unless(grep(/^($test)$/, @tests));
+#            $reverse{$addr} = $ns . '[' . $v . ']' unless($reverse{$addr});
+#        }
+#    }
+#}
 
 
 my $server_cnt = scalar keys %reverse;
