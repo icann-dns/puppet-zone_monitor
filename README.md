@@ -1,15 +1,4 @@
-
-# zone_monitor
-
-Welcome to your new module. A short overview of the generated parts can be found in the PDK documentation at https://puppet.com/pdk/latest/pdk_generating_modules.html .
-
-The README template below provides a starting point with details about what information to include in your README.
-
-
-
-
-
-
+# zone\_monitor
 
 #### Table of Contents
 
@@ -24,72 +13,61 @@ The README template below provides a starting point with details about what info
 
 ## Description
 
-Briefly tell users why they might want to use your module. Explain what your module does and what kind of problems users can solve with it.
+This is a port of old perl script used to preform a bunch of monitoring.  specificly
+#### rdns\_report
+This script is used to check the delegations in the in-addr.arpa and ip6.arpa
+zones. After prforming a zoner transfer of the zones from xfr.dns.icann.org it
+preforms the following test for each delegation
+  * check the NS records have at least an A or AAAA record
+  * check the delegated zone is avalible ech listed nameserver
+  * check the NS set at each nameserver matches the delegation
+  * test zone at name server
+  * test delegations match in the arpa zone and the authorative zone
 
-This should be a fairly short description helps the user decide if your module is what they want.
+#### rrsig\_report
+The rrsig report is used to check that signing oprtations are prformed correctly.  
+the following tests are preformed for RRSIG in every zone listed in 
+`zone_moniotor::zones` that has `signed: true`.  zones are fetched from one of the 
+`zone_monitor::gsi_servers`
+ * check that the RRSIG experiy is longer then 3 days
+ * check that the RRSIG experiy is longer 2 * the TTL
 
+#### zone\_report
+this script is used to test all slaves and masters are serving the zones we think 
+they should.  for each zone the following tests are preformed against each master
+and slave.  if the zone is signd tests are also preformed against the 
+`zone_monitor::gsi_servers`.  further if monitor\_imrs is enabled we also run thes
+tests against all imrs nodes marked as `status['operational']`.  
 
-## Setup
+all tests are preformed over TCP and UDP.  Futrther if the all IPv4 and IPv6 address are tested
 
-### What zone_monitor affects **OPTIONAL**
+ * try to fetch the SOA and DNSKEY
+ * check the RRSIG on the SOAi and DNSKEY to ensure it wont expire within
+    - 2 days
+    - 2 * the TTL
+    - at least 20% time remaining
+  * ensure we can get a serial number
+  * ensure the serial is are within two revisions of all tested servers
 
-If it's obvious what your module touches, you can skip this section. For example, folks can probably figure out that your mysql_instance module affects their MySQL instances.
-
-If there's more that they should know about, though, this is the place to mention:
-
-* Files, packages, services, or operations that the module will alter, impact, or execute.
-* Dependencies that your module automatically installs.
-* Warnings or other important notices.
-
-### Setup Requirements **OPTIONAL**
-
-If your module requires anything extra before setting up (pluginsync enabled, another module, etc.), mention it here.
-
-If your most recent release breaks compatibility or requires particular steps for upgrading, you might want to include an additional "Upgrading" section here.
+The report uses the follwing status:
+ * SOASIG: bad SOA signiture
+ * KEYSIG: bad DNSKEY sig
+ * ERROR: DNS error from the NS   e.g. REFUSED, SERVFAIL etc
+ * DOWN: Server is down
+each tests the that fails will have an array indicating wchi protocol and IP version faild this is made up if keys of the form `$ip_version$protocol` e.g.
+ * [6u]: indicats tests failed over IPv6 UDP
+ * [4t, 6u]: indicats tests failed over IPv6 UDP and IPv4 TCP
 
 ### Beginning with zone_monitor
 
-The very basic steps needed for a user to get the module up and running. This can include setup steps, if necessary, or it can be an example of the most basic use of the module.
+you can use this module directly by including `zone_monitor` and setting the
+`zones`, `remotes`, `tsigs` and `default_tsig_name`.  however it is designed to be
+compatible with the `icann-dns` module so we can use the same dfata structres as such you can call this module using
 
-## Usage
-
-Include usage examples for common use cases in the **Usage** section. Show your users how to use your module to solve problems, and be sure to include code examples. Include three to five examples of the most important or common tasks a user can accomplish with your module. Show users how to accomplish more complex tasks that involve different types, classes, and functions working in tandem.
-
-## Reference
-
-This section is deprecated. Instead, add reference information to your code as Puppet Strings comments, and then use Strings to generate a REFERENCE.md in your module. For details on how to add code comments and generate documentation with Strings, see the Puppet Strings [documentation](https://puppet.com/docs/puppet/latest/puppet_strings.html) and [style guide](https://puppet.com/docs/puppet/latest/puppet_strings_style.html)
-
-If you aren't ready to use Strings yet, manually create a REFERENCE.md in the root of your module directory and list out each of your module's classes, defined types, facts, functions, Puppet tasks, task plans, and resource types and providers, along with the parameters for each.
-
-For each element (class, defined type, function, and so on), list:
-
-  * The data type, if applicable.
-  * A description of what the element does.
-  * Valid values, if the data type doesn't make it obvious.
-  * Default value, if any.
-
-For example:
-
-```
-### `pet::cat`
-
-#### Parameters
-
-##### `meow`
-
-Enables vocalization in your cat. Valid options: 'string'.
-
-Default: 'medium-loud'.
+```puppet
+ class {'dns':
+   ensure => 'absent',
+   monitor_class => 'zone_monitor`
+}
 ```
 
-## Limitations
-
-In the Limitations section, list any incompatibilities, known issues, or other warnings.
-
-## Development
-
-In the Development section, tell other users the ground rules for contributing to your project and how they should submit their work.
-
-## Release Notes/Contributors/Etc. **Optional**
-
-If you aren't using changelog, put your release notes here (though you should consider using changelog). You can also add any additional sections you feel are necessary or important to include here. Please use the `## ` header.

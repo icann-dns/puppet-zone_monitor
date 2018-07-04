@@ -1,17 +1,30 @@
-# @sumary 
+# @summary 
 #  Module used to configere the zone monitor scripts
-# @param
-#   tsigs: list of tsigs used by the monitor scripts
-# @param
-#   zones: list of zones used by the monitor scripts
-# @param
-#   remotes: list of remotes used by the monitor scripts
-# @param
-#   zone_report: weather to configure the zone report
-# @param
-#   rrsig_report: weather to configure the rrsig report
-# @param
-#   rdns_report: weather to configure the rdns report
+# @param tsigs 
+#   list of tsigs used by the monitor scripts
+# @param zones
+#   list of zones used by the monitor scripts
+# @param remotes
+#   list of remotes used by the monitor scripts
+# @param gsi_servers
+#   list of servers respnoisible for distributing signed zones
+# @param default_tsig_name
+#   the defaulttsig key, esencially used to pull zones from gsi
+# @param default_masters
+#   list of masters to use if a zone deffinition dosn't specify them directly
+# @param default_provide_xfrs
+#   list of slaves to use if a zone deffinition dosn't specify them directly
+# @param zone_report_ensure
+#   weather to configure the zone report
+# @param rrsig_report_ensure
+#   weather to configure the rrsig report
+# @param rdns_report_ensure
+#   weather to configure the rdns report
+# @param monitor_imrs
+#   indicats if we want to monitor imrs nodes with the zone_reportr
+# @param node_hiera_data
+#   where to find hiera data, used to create a list 
+#   of imrs nodes if monitor_imrs is true
 #
 class zone_monitor (
   Stdlib::Absolutepath               $conf_dir  = '/usr/local/etc/zone_monitor',
@@ -26,8 +39,8 @@ class zone_monitor (
   Enum['present', 'absent']          $zone_report_ensure   = 'present',
   Enum['present', 'absent']          $rrsig_report_ensure  = 'present',
   Enum['present', 'absent']          $rdns_report_ensure   = 'present',
-  Stdlib::Absolutepath               $node_hiera_data     = '/etc/hieradata/nodes',
   Boolean                            $monitor_imrs        = true,
+  Stdlib::Absolutepath               $node_hiera_data     = '/etc/hieradata/nodes',
 ) {
   ensure_packages(['libyaml-perl'])
   unless $tsigs.has_key($default_tsig_name) {

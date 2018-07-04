@@ -8,6 +8,7 @@ use Time::HiRes qw( gettimeofday tv_interval );
 use Date::Calc qw( Delta_DHMS Mktime );
 use YAML::XS qw(LoadFile);
 use File::Glob ':bsd_glob';
+use File::Basename;
 
 BEGIN {
     $OUTPUT_AUTOFLUSH = 1;
@@ -22,15 +23,15 @@ our (%servers, %tsigs, %masters, %slaves, %zones);
 require $conf || die "Failed to read config file $conf\n";
 
 <%- if @monitor_imrs -%>
-my $node_data = <%= @node_hiera_data %>;
-my @imrs_node_files = bsd_glob("$node_data/*\.l\.{dns\.icann\.org,root-servers\.org}.yaml")
+my $node_data = '<%= @node_hiera_data %>';
+my @imrs_node_files = bsd_glob("$node_data/*\.l\.{dns\.icann\.org,root-servers\.org}.yaml");
 my @imrs_zones = qw(. root-servers.net. arpa.);
 my %imrs_nodes = ();
-foreach $file (@imrs_node_files) {
+foreach my $file (@imrs_node_files) {
   my $node_yaml = LoadFile($file);
-  if $node_yaml->{'status'}{'operational'} {
+  if ($node_yaml->{'status'}{'operational'} == 1) {
     my $node = substr(basename($file), 0, -5);
-    %imrs_nodes[$node] = $node_yaml;
+    $imrs_nodes{$node} = $node_yaml;
   }
 }
 <%- end -%>
@@ -95,19 +96,19 @@ foreach my $zone (sort keys %zones) {
 foreach my $zone (@imrs_zones) {
   my $label = $zone;
   $label .= '.' unless($label =~ /\.$/);
-  foreach $node (keys %imrs_nodes) {
-    foreach $interface (keys $imrs_nodes{$node}{'network::interfaces'}) {
-      if exists $imrs_nodes{$node}{'network::interfaces'}{$interface}{'gw4'} {
-        my ($addr, $subnet) = split(/\//, $imrs_nodes{$node}{'network::interfaces'}{$interface}{'addr4'};
+  foreach my $node (keys %imrs_nodes) {
+    foreach my $interface (keys %{$imrs_nodes{$node}{'network::interfaces'}}) {
+      if (exists $imrs_nodes{$node}{'network::interfaces'}{$interface}{'gw4'}) {
+        my ($addr, $subnet) = split(/\//, $imrs_nodes{$node}{'network::interfaces'}{$interface}{'addr4'});
         my $test = join("%%",$addr,$label);
         push(@tests, $test) unless(grep(/^($test)$/, @tests));
-        $reverse{$addr} = $node . '[' . $v . ']' unless($reverse{$addr});
+        $reverse{$addr} = $node . '[4]' unless($reverse{$addr});
       }
-      if exists $imrs_nodes{$node}{'network::interfaces'}{$interface}{'gw6'} {
-        my ($addr, $subnet) = split(/\//, $imrs_nodes{$node}{'network::interfaces'}{$interface}{'addr6'};
+      if (exists $imrs_nodes{$node}{'network::interfaces'}{$interface}{'gw6'}) {
+        my ($addr, $subnet) = split(/\//, $imrs_nodes{$node}{'network::interfaces'}{$interface}{'addr6'});
         my $test = join("%%",$addr,$label);
         push(@tests, $test) unless(grep(/^($test)$/, @tests));
-        $reverse{$addr} = $node . '[' . $v . ']' unless($reverse{$addr});
+        $reverse{$addr} = $node . '[6]' unless($reverse{$addr});
       }
     }
   }
