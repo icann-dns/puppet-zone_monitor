@@ -42,7 +42,7 @@ class zone_monitor (
   Boolean                            $monitor_imrs        = true,
   Stdlib::Absolutepath               $node_hiera_data     = '/etc/hieradata/nodes',
 ) {
-  ensure_packages(['libyaml-perl'])
+  ensure_packages(['libyaml-perl', 'libdate-calc-perl', 'libsort-naturally-perl' ])
   unless $tsigs.has_key($default_tsig_name) {
     fail("\$tsigs must contain a tisg matching \$default_tsig_name (${default_tsig_name})")
   }
