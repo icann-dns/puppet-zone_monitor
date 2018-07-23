@@ -78,7 +78,7 @@ class zone_monitor (
     user    => 'root',
     minute  => fqdn_rand(60),
     hour    => fqdn_rand(24),
-    require => File["${bin_dir}/rdns_report"],
+    require => File["${bin_dir}/rdns_report.cron"],
   }
   file {"${bin_dir}/rrsig_check":
     ensure  => $rrsig_report_ensure,
@@ -97,12 +97,12 @@ class zone_monitor (
     user    => 'root',
     minute  => fqdn_rand(60),
     hour    => '*/6',
-    require => File["${bin_dir}/rrsig_check"],
+    require => File["${bin_dir}/rrsig_check.cron"],
   }
   file {"${bin_dir}/zone_report":
     ensure  => $zone_report_ensure,
     mode    => '0555',
-    content => template('zone_monitor/bin/zone_report.erb');
+    content => template('zone_monitor/bin/zone_report.erb'),
   }
   file {"${bin_dir}/zone_report.cron":
     ensure  => $zone_report_ensure,
@@ -116,6 +116,6 @@ class zone_monitor (
     user    => 'root',
     minute  => fqdn_rand(60),
     hour    => '*/2',
-    require => File["${bin_dir}/zone_report"],
+    require => File["${bin_dir}/zone_report.cron"],
   }
 }
