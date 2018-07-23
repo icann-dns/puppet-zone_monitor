@@ -41,7 +41,7 @@ class zone_monitor (
   Enum['present', 'absent']          $rdns_report_ensure   = 'present',
   Boolean                            $monitor_imrs         = true,
   Boolean                            $enable               = true,
-  Stdlib::Absolutepath               $node_hiera_dat a     = '/etc/hieradata/nodes',
+  Stdlib::Absolutepath               $node_hiera_data      = '/etc/hieradata/nodes',
 ) {
 
   ensure_packages(['libyaml-perl', 'libdate-calc-perl', 'libsort-naturally-perl' ])
@@ -55,7 +55,7 @@ class zone_monitor (
   }
   $tsig = $tsigs[$default_tsig_name]
   file {$conf_dir:
-    ensure =>  directory,
+    ensure => directory,
   }
   file {"${conf_dir}/nameservers.conf":
     ensure  => file,
@@ -64,24 +64,40 @@ class zone_monitor (
   file {"${bin_dir}/rdns_report":
     ensure => $rdns_report_ensure,
     mode   => '0555',
-    source => 'puppet:///modules/zone_monitor/bin/rdns_report';
+    source => 'puppet:///modules/zone_monitor/bin/rdns_report',
   }
   file {"${bin_dir}/rdns_report.cron":
-    ensure => $rdns_report_ensure,
-    mode   => '0555',
-    source => 'puppet:///modules/zone_monitor/bin/rdns_report.cron'
-    require => File["${bin_dir}/rdns_report"];
+    ensure  => $rdns_report_ensure,
+    mode    => '0555',
+    source  => 'puppet:///modules/zone_monitor/bin/rdns_report.cron',
+    require => File["${bin_dir}/rdns_report"],
+  }
+  cron { 'rdns_report':
+    ensure  => $rdns_report_ensure,
+    command => "${bin_dir}/rdns_report.cron internal-rdns-daily-report@icann.org",
+    user    => 'root',
+    minute  => fqdn_rand(60),
+    hour    => fqdn_rand(24),
+    require => File["${bin_dir}/rdns_report"],
   }
   file {"${bin_dir}/rrsig_check":
     ensure  => $rrsig_report_ensure,
     mode    => '0555',
-    content => template('zone_monitor/bin/rrsig_check.erb');
+    content => template('zone_monitor/bin/rrsig_check.erb'),
   }
   file {"${bin_dir}/rrsig_check.cron":
-    ensure => $rrsig_report_ensure,
-    mode   => '0555',
-    source => 'puppet:///modules/zone_monitor/bin/rrsig_check.cron',
-    require => File["${bin_dir}/rrsig_check"];
+    ensure  => $rrsig_report_ensure,
+    mode    => '0555',
+    source  => 'puppet:///modules/zone_monitor/bin/rrsig_check.cron',
+    require => File["${bin_dir}/rrsig_check"],
+  }
+  cron { 'rrsig_check':
+    ensure  => $rrsig_report_ensure,
+    command => "${bin_dir}/rrsig_check.cron",
+    user    => 'root',
+    minute  => fqdn_rand(60),
+    hour    => '*/6',
+    require => File["${bin_dir}/rrsig_check"],
   }
   file {"${bin_dir}/zone_report":
     ensure  => $zone_report_ensure,
@@ -89,36 +105,17 @@ class zone_monitor (
     content => template('zone_monitor/bin/zone_report.erb');
   }
   file {"${bin_dir}/zone_report.cron":
-    ensure => $zone_report_ensure,
-    mode   => '0555',
-    source => 'puppet:///modules/zone_monitor/bin/zone_report.cron',
-    require => File["${bin_dir}/zone_report"];
+    ensure  => $zone_report_ensure,
+    mode    => '0555',
+    source  => 'puppet:///modules/zone_monitor/bin/zone_report.cron',
+    require => File["${bin_dir}/zone_report"],
   }
-  cron {
-    'rdns_report':
-      ensure  => $rdns_report_ensure,
-      command => "${bin_dir}/rdns_report.cron internal-rdns-daily-report@icann.org",
-      user    => 'root',
-      minute  => fqdn_rand(60),
-      hour    => fqdn_rand(24),
-      require => File["${bin_dir}/rdns_report"];
-  }
-  cron {
-    'rrsig_check':
-      ensure  => $rrsig_report_ensure,
-      command => "${bin_dir}/rrsig_check.cron",
-      user    => 'root',
-      minute  => fqdn_rand(60),
-      hour    => */6,
-      require => File["${bin_dir}/rrsig_check"];
-  }
-  cron {
-    'zone_report':
-      ensure  => $zone_report_ensure,
-      command => "${bin_dir}/zone_report.cron dnsops-robots@icann.org",
-      user    => 'root',
-      minute  => fqdn_rand(60),
-      hour    => */2,
-      require => File["${bin_dir}/zone_report"];
+  cron {'zone_report':
+    ensure  => $zone_report_ensure,
+    command => "${bin_dir}/zone_report.cron dnsops-robots@icann.org",
+    user    => 'root',
+    minute  => fqdn_rand(60),
+    hour    => '*/2',
+    require => File["${bin_dir}/zone_report"],
   }
 }
