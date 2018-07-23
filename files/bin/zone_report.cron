@@ -1,0 +1,26 @@
+#!/bin/sh
+
+RECIPIENT=$1
+TMP=/tmp/zone_report
+
+rm -f ${TMP}*
+
+zone_report > ${TMP}.1 2>&1
+
+if [ -s ${TMP}1 ]; then
+
+    (
+        echo
+        echo Script: $0 
+        echo Host: `hostname`
+        echo
+        echo Zone report
+        echo
+        cat ${TMP}.1
+        echo
+    ) > ${TMP}.2
+
+    /usr/bin/mail -s "Zone Report" ${RECIPIENT} < ${TMP}.2
+fi
+
+rm -f ${TMP}*

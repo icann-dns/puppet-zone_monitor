@@ -1,0 +1,36 @@
+#!/bin/sh
+
+CRIT_TO="dnsops@icann.org"
+WARN_TO="dnsops@icann.org"
+
+TMP=/tmp/rrsig_check
+
+rm -f ${TMP}*
+
+/home/dnsops/bin/rrsig_check > ${TMP}
+
+if [ -s ${TMP} ]; then
+
+    (
+        echo
+        echo Script: $0 
+        echo Host: `hostname`
+        echo
+        echo RRSIG Check
+        echo
+        cat ${TMP}
+        echo
+    ) > ${TMP}.out
+
+    if grep CRITICAL ${TMP}.out >/dev/null ; then
+        RECIPIENT="${CRIT_TO}"
+        SUBJECT="CRITICAL DNSSEC Signature Expiration"
+    else
+        RECIPIENT="${WARN_TO}"
+        SUBJECT="WARNING DNSSEC Signature Expiration"
+    fi
+
+    /bin/mail -s "${SUBJECT}" "${RECIPIENT}" < ${TMP}.out
+fi
+
+rm -f ${TMP}*

@@ -44,12 +44,6 @@ class zone_monitor (
   Stdlib::Absolutepath               $node_hiera_dat a     = '/etc/hieradata/nodes',
 ) {
 
-  if $enable {
-    $ensure = 'present'
-  } else {
-    $ensure = 'absent'
-  }
-
   ensure_packages(['libyaml-perl', 'libdate-calc-perl', 'libsort-naturally-perl' ])
   unless $tsigs.has_key($default_tsig_name) {
     fail("\$tsigs must contain a tisg matching \$default_tsig_name (${default_tsig_name})")
@@ -84,7 +78,7 @@ class zone_monitor (
     content => template('zone_monitor/bin/rrsig_check.erb');
   }
   file {"${bin_dir}/rrsig_check.cron":
-    ensure => $rdns_report_ensure,
+    ensure => $rrsig_report_ensure,
     mode   => '0555',
     source => 'puppet:///modules/zone_monitor/bin/rrsig_check.cron',
     require => File["${bin_dir}/rrsig_check"];
@@ -95,14 +89,14 @@ class zone_monitor (
     content => template('zone_monitor/bin/zone_report.erb');
   }
   file {"${bin_dir}/zone_report.cron":
-    ensure => $rdns_report_ensure,
+    ensure => $zone_report_ensure,
     mode   => '0555',
     source => 'puppet:///modules/zone_monitor/bin/zone_report.cron',
     require => File["${bin_dir}/zone_report"];
   }
   cron {
     'rdns_report':
-      ensure  => $ensure,
+      ensure  => $rdns_report_ensure,
       command => "${bin_dir}/rdns_report.cron internal-rdns-daily-report@icann.org",
       user    => 'root',
       minute  => fqdn_rand(60),
@@ -111,7 +105,7 @@ class zone_monitor (
   }
   cron {
     'rrsig_check':
-      ensure  => $ensure,
+      ensure  => $rrsig_report_ensure,
       command => "${bin_dir}/rrsig_check.cron",
       user    => 'root',
       minute  => fqdn_rand(60),
@@ -120,7 +114,7 @@ class zone_monitor (
   }
   cron {
     'zone_report':
-      ensure  => $ensure,
+      ensure  => $zone_report_ensure,
       command => "${bin_dir}/zone_report.cron dnsops-robots@icann.org",
       user    => 'root',
       minute  => fqdn_rand(60),

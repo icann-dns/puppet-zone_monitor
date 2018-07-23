@@ -1,0 +1,58 @@
+#!/bin/sh
+
+RECIPIENT=$1
+TMP=/tmp/rdns_report
+
+rdns_report > ${TMP}
+
+if [ -r ${TMP}.save ]; then
+    diff -C0 -F'^==' ${TMP}.save ${TMP} \
+      | sed -e 's/\*//g; s/^\ == /== /;' \
+      | egrep '^(\=\= |\- |\+ )' > ${TMP}.diff
+fi
+
+if [ -s ${TMP} ]; then
+
+    (
+        echo
+        echo Script: $0 
+        echo Host: `hostname`
+        echo
+        echo RDNS Report
+        echo
+    ) > ${TMP}.mail
+
+    if [ -s ${TMP}.diff ]; then
+        (
+            echo Diff
+            echo
+            cat ${TMP}.diff
+            echo
+        ) >> ${TMP}.mail
+    else
+        (
+            echo No diff today
+            echo
+        ) >> ${TMP}.mail
+    fi
+
+    (
+        echo Full report
+        echo
+        cat ${TMP}
+        echo
+    ) >> ${TMP}.mail
+
+    if [ -s ${TMP}.diff ]; then
+        (
+            echo Old full report
+            echo 
+            cat ${TMP}.save
+        ) >> ${TMP}.mail
+    fi
+
+    /usr/bin/mail -s "RDNS Report" ${RECIPIENT} < ${TMP}.mail
+fi
+
+mv ${TMP} ${TMP}.save
+rm -f ${TMP}.diff ${TMP}.mail
