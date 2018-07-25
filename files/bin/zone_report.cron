@@ -7,7 +7,7 @@ rm -f ${TMP}*
 
 zone_report > ${TMP}.1 2>&1
 
-if [ -s ${TMP}1 ]; then
+if [ -s ${TMP}.1 ]; then
 
     (
         echo
