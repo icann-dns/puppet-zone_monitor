@@ -30,7 +30,7 @@ if [ -s ${TMP} ]; then
         SUBJECT="WARNING DNSSEC Signature Expiration"
     fi
 
-    /bin/mail -s "${SUBJECT}" "${RECIPIENT}" < ${TMP}.out
+    /usr/bin/mail -s "${SUBJECT}" "${RECIPIENT}" < ${TMP}.out
 fi
 
 rm -f ${TMP}*
