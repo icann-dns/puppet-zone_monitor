@@ -1,7 +1,7 @@
 #!/bin/sh
 
-CRIT_TO="dnsops@icann.org"
-WARN_TO="dnsops@icann.org"
+CRIT_TO="dnsops-robots@icann.org"
+WARN_TO="dnsops-robots@icann.org"
 
 TMP=/tmp/rrsig_check
 
