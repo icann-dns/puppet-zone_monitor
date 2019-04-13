@@ -64,11 +64,15 @@ class zone_monitor (
   file {"${bin_dir}/rdns_report":
     ensure => $rdns_report_ensure,
     mode   => '0555',
+    owner  => 'root',
+    group  => 'root',
     source => 'puppet:///modules/zone_monitor/bin/rdns_report',
   }
   file {"${bin_dir}/rdns_report.cron":
     ensure  => $rdns_report_ensure,
     mode    => '0555',
+    owner   => 'root',
+    group   => 'root',
     source  => 'puppet:///modules/zone_monitor/bin/rdns_report.cron',
     require => File["${bin_dir}/rdns_report"],
   }
@@ -83,11 +87,15 @@ class zone_monitor (
   file {"${bin_dir}/rrsig_check":
     ensure  => $rrsig_report_ensure,
     mode    => '0555',
+    owner   => 'root',
+    group   => 'root',
     content => template('zone_monitor/bin/rrsig_check.erb'),
   }
   file {"${bin_dir}/rrsig_check.cron":
     ensure  => $rrsig_report_ensure,
     mode    => '0555',
+    owner   => 'root',
+    group   => 'root',
     source  => 'puppet:///modules/zone_monitor/bin/rrsig_check.cron',
     require => File["${bin_dir}/rrsig_check"],
   }
@@ -102,11 +110,15 @@ class zone_monitor (
   file {"${bin_dir}/zone_report":
     ensure  => $zone_report_ensure,
     mode    => '0555',
+    owner   => 'root',
+    group   => 'root',
     content => template('zone_monitor/bin/zone_report.erb'),
   }
   file {"${bin_dir}/zone_report.cron":
     ensure  => $zone_report_ensure,
     mode    => '0555',
+    owner   => 'root',
+    group   => 'root',
     source  => 'puppet:///modules/zone_monitor/bin/zone_report.cron',
     require => File["${bin_dir}/zone_report"],
   }
