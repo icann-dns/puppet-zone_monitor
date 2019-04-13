@@ -7,7 +7,7 @@ TMP=/tmp/rrsig_check
 
 rm -f ${TMP}*
 
-/home/dnsops/bin/rrsig_check > ${TMP}
+/usr/local/bin/rrsig_check > ${TMP}
 
 if [ -s ${TMP} ]; then
 
