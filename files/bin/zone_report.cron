@@ -1,26 +1,25 @@
-#!/bin/sh
+#!/bin/bash
+# Managed by Puppet (module puppet-zone_monitor)
 
-RECIPIENT=$1
+RECIPIENT=${1}
 TMP=/tmp/zone_report
-
 rm -f ${TMP}*
 
-zone_report > ${TMP}.1 2>&1
+/usr/bin/time -f %E --output ${TMP}.time /usr/local/bin/zone_report > ${TMP}.output 2>&1
 
-if [ -s ${TMP}.1 ]; then
-
+if [ -s ${TMP}.output ]; then
     (
+        echo "Script: $0"
+        echo "Host: $(hostname)"
+		echo "Run time: $(cat ${TMP}.time)"
         echo
-        echo Script: $0 
-        echo Host: `hostname`
+        echo "Zone report details"
+		echo "==================="
+        cat ${TMP}.output
         echo
-        echo Zone report
-        echo
-        cat ${TMP}.1
-        echo
-    ) > ${TMP}.2
+    ) > ${TMP}.mail
 
-    /usr/bin/mail -s "Zone Report" ${RECIPIENT} < ${TMP}.2
+    /usr/bin/mail -s "Zone Report" ${RECIPIENT} < ${TMP}.mail
 fi
 
 rm -f ${TMP}*
