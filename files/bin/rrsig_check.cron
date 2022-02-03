@@ -1,28 +1,30 @@
-#!/bin/sh
+#!/bin/bash
+# Managed by Puppet (module puppet-zone_monitor)
 
-CRIT_TO="dnsops-robots@icann.org"
+CRIT_TO="noc@dns.icann.org"
 WARN_TO="dnsops-robots@icann.org"
 
 TMP=/tmp/rrsig_check
 
 rm -f ${TMP}*
 
-/usr/local/bin/rrsig_check > ${TMP}
+# Note: If you need to run this manually without email use: rrsig_check -v
+/usr/bin/time -f %E --output ${TMP}.time /usr/local/bin/rrsig_check > ${TMP}.output 2>&1
 
-if [ -s ${TMP} ]; then
 
+if [ -s ${TMP}.output ]; then
     (
+        echo "Script: $0"
+        echo "Host: $(hostname)"
+        echo "Run time: $(cat ${TMP}.time)"
         echo
-        echo Script: $0 
-        echo Host: `hostname`
+        echo "RRSIG Check"
+		echo 
+        cat ${TMP}.output
         echo
-        echo RRSIG Check
-        echo
-        cat ${TMP}
-        echo
-    ) > ${TMP}.out
+    ) > ${TMP}.mail
 
-    if grep CRITICAL ${TMP}.out >/dev/null ; then
+    if grep CRITICAL ${TMP}.mail >/dev/null ; then
         RECIPIENT="${CRIT_TO}"
         SUBJECT="CRITICAL DNSSEC Signature Expiration"
     else
@@ -30,7 +32,7 @@ if [ -s ${TMP} ]; then
         SUBJECT="WARNING DNSSEC Signature Expiration"
     fi
 
-    /usr/bin/mail -s "${SUBJECT}" "${RECIPIENT}" < ${TMP}.out
+    /usr/bin/mail -s "${SUBJECT}" "${RECIPIENT}" < ${TMP}.mail
 fi
 
 rm -f ${TMP}*
