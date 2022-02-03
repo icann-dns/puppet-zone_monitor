@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Managed by Puppet (module puppet-zone_monitor)
 
 RECIPIENT=$1
