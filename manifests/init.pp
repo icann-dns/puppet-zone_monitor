@@ -25,9 +25,14 @@
 # @param node_hiera_data
 #   where to find hiera data, used to create a list 
 #   of imrs nodes if monitor_imrs is true
-#
+# @param conf_dir
+#   dirpath for configuration files
+# @param bin_dir
+#   dirpath for binaries
+# @param enable
+#   is this module enabled (boolean)
 class zone_monitor (
-  Stdlib::Absolutepath               $conf_dir  = '/usr/local/etc/zone_monitor',
+  Stdlib::Absolutepath               $conf_dir             = '/usr/local/etc/zone_monitor',
   Stdlib::Absolutepath               $bin_dir              = '/usr/local/bin',
   Hash[String, Dns::Zone]            $zones                = {},
   Hash[String, Zone_monitor::Tsig]   $tsigs                = {},
@@ -43,8 +48,7 @@ class zone_monitor (
   Boolean                            $enable               = true,
   Stdlib::Absolutepath               $node_hiera_data      = '/etc/hieradata/nodes',
 ) {
-
-  ensure_packages(['libyaml-perl', 'libdate-calc-perl', 'libsort-naturally-perl' ])
+  ensure_packages(['libyaml-perl', 'libdate-calc-perl', 'libsort-naturally-perl'])
   unless $tsigs.has_key($default_tsig_name) {
     fail("\$tsigs must contain a tisg matching \$default_tsig_name (${default_tsig_name})")
   }
@@ -54,21 +58,21 @@ class zone_monitor (
     }
   }
   $tsig = $tsigs[$default_tsig_name]
-  file {$conf_dir:
+  file { $conf_dir:
     ensure => directory,
   }
-  file {"${conf_dir}/nameservers.conf":
+  file { "${conf_dir}/nameservers.conf":
     ensure  => file,
     content => template('zone_monitor/etc/nameservers.conf.erb'),
   }
-  file {"${bin_dir}/rdns_report":
+  file { "${bin_dir}/rdns_report":
     ensure => $rdns_report_ensure,
     mode   => '0555',
     owner  => 'root',
     group  => 'root',
     source => 'puppet:///modules/zone_monitor/bin/rdns_report',
   }
-  file {"${bin_dir}/rdns_report.cron":
+  file { "${bin_dir}/rdns_report.cron":
     ensure  => $rdns_report_ensure,
     mode    => '0555',
     owner   => 'root',
@@ -84,14 +88,14 @@ class zone_monitor (
     hour    => fqdn_rand(24),
     require => File["${bin_dir}/rdns_report.cron"],
   }
-  file {"${bin_dir}/rrsig_check":
+  file { "${bin_dir}/rrsig_check":
     ensure  => $rrsig_report_ensure,
     mode    => '0555',
     owner   => 'root',
     group   => 'root',
     content => template('zone_monitor/bin/rrsig_check.erb'),
   }
-  file {"${bin_dir}/rrsig_check.cron":
+  file { "${bin_dir}/rrsig_check.cron":
     ensure  => $rrsig_report_ensure,
     mode    => '0555',
     owner   => 'root',
@@ -107,14 +111,14 @@ class zone_monitor (
     hour    => '*/6',
     require => File["${bin_dir}/rrsig_check.cron"],
   }
-  file {"${bin_dir}/zone_report":
+  file { "${bin_dir}/zone_report":
     ensure  => $zone_report_ensure,
     mode    => '0555',
     owner   => 'root',
     group   => 'root',
     content => template('zone_monitor/bin/zone_report.erb'),
   }
-  file {"${bin_dir}/zone_report.cron":
+  file { "${bin_dir}/zone_report.cron":
     ensure  => $zone_report_ensure,
     mode    => '0555',
     owner   => 'root',
@@ -122,7 +126,7 @@ class zone_monitor (
     source  => 'puppet:///modules/zone_monitor/bin/zone_report.cron',
     require => File["${bin_dir}/zone_report"],
   }
-  cron {'zone_report':
+  cron { 'zone_report':
     ensure  => $zone_report_ensure,
     command => "${bin_dir}/zone_report.cron dnsops-robots@icann.org",
     user    => 'root',
