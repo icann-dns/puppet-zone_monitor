@@ -268,7 +268,7 @@ sub get_validity {
 
     foreach my $rr (@rrsigs) {
 
-        if($rr =~ /^(.*?)\s+(\d+)\W+IN\W+RRSIG\W+([A-Z]+)\ \d\ \d\ \d+\ (\d+)\ (\d+)\ (\d+)/) {
+        if($rr =~ /^(.*?)\s+(\d+)\s+IN\s+RRSIG\s+(.*?)\s\d+\s\d+\s\d+\s(\d+)\s(\d+)\s(\d+)/) {
 
             my ($owner,$ttl,$rrtype,$expiry,$inception,$keytag) = ($1,$2,$3,$4,$5,$6);
 
@@ -287,8 +287,8 @@ sub get_validity {
             $now[1] = $now[1] + 1;
             my $now_time = time;
 
-            my ($TDd,$TDh,$TDm,$TDs) = Delta_DHMS(@inc,@exp);
-            my ($RDd,$RDh,$RDm,$RDs) = Delta_DHMS(@now,@exp);
+            my ($TDd,$TDh,$TDm,$TDs) = Delta_DHMS(@inc,@exp); # Total
+            my ($RDd,$RDh,$RDm,$RDs) = Delta_DHMS(@now,@exp); # Remaining
 
             my $val_time = $exp_time - $inc_time;
             my $rem_time = $exp_time - $now_time;
