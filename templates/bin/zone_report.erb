@@ -36,7 +36,7 @@ foreach my $file (@imrs_node_files) {
   }
 }
 <%- end -%>
-my $dig = "dig +time=5 +tries=3 +norecurse +dnssec +nsid";
+my $dig = "dig +time=5 +tries=5 +norecurse +dnssec +nsid";
 my $MAX_CHILDREN = 500;
 my $MAX_LAG = 2;
 my $validity_time_remaining_threshold = 48; # Hours

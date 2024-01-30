@@ -1,6 +1,6 @@
 {
   "name": "icann-zone_monitor",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "author": "noc@dns.icann.org",
   "summary": "DNS monitoring tools helpers (rrsig_check, zone_report, rdns_report)",
   "license": "Apache-2.0",
