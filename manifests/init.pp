@@ -48,12 +48,12 @@ class zone_monitor (
   Boolean                            $enable               = true,
   Stdlib::Absolutepath               $node_hiera_data      = '/etc/hieradata/nodes',
 ) {
-  ensure_packages(['libyaml-perl', 'libdate-calc-perl', 'libsort-naturally-perl'])
-  unless $tsigs.has_key($default_tsig_name) {
+  stdlib::ensure_packages(['libyaml-perl', 'libdate-calc-perl', 'libsort-naturally-perl'])
+  unless $default_tsig_name in $tsigs {
     fail("\$tsigs must contain a tisg matching \$default_tsig_name (${default_tsig_name})")
   }
   $gsi_servers.each |String $gsi_server| {
-    unless $remotes.has_key($gsi_server) {
+    unless $gsi_server in $remotes {
       fail("\$remotes must contain a server for all entries in \$gsi_servers. ${gsi_server} is missing")
     }
   }
