@@ -61,6 +61,15 @@ class zone_monitor (
   file { $conf_dir:
     ensure => directory,
   }
+  $rrsig_config = {
+    'zones' => $zones,
+    'tsig' => $tsig + { 'name' => $default_tsig_name },
+    'servers' => $gsi_servers,
+  }
+  file { "${conf_dir}/rrsig_check.json":
+    ensure  => file,
+    content => $rrsig_config.stdlib::to_json,
+  }
   file { "${conf_dir}/nameservers.conf":
     ensure  => file,
     content => template('zone_monitor/etc/nameservers.conf.erb'),
